@@ -46,6 +46,10 @@ All services use free tiers or scale-to-zero serverless pricing (estimated cost:
 ### GCP Budget Alert
 ![GCP Budget Alert](GCPAlarm.png)
 
+### Actual Cost Screenshots
+![Azure Actual Cost](AzureCost.png)
+![GCP Actual Cost](GCPCost.png)
+
 ## How to Deploy
 
 1. Push to `main` or open a Pull Request to trigger `.github/workflows/deploy.yml` (runs `terraform plan` on PR, `terraform apply` + Docker build on `main`).
