@@ -104,6 +104,11 @@ jobs:
         run: |
           terraform init
           terraform apply -auto-approve
+
+      - name: Deploy Frontend to Azure Static Web Apps
+        run: |
+          SWA_TOKEN=$(az staticwebapp secrets list -n swa-pgn-analyzer -g rg-pgn-analyzer --query "properties.apiKey" -o tsv)
+          npx -y @azure/static-web-apps-cli deploy ./frontend --deployment-token "$SWA_TOKEN" --env production
           SA_KEY=$(terraform output -raw azure_backend_sa_key)
           echo "::add-mask::$SA_KEY"
           echo "gcp_sa_key<<EOF" >> $GITHUB_OUTPUT
@@ -121,3 +126,8 @@ jobs:
         run: |
           terraform init
           terraform apply -auto-approve
+
+      - name: Deploy Frontend to Azure Static Web Apps
+        run: |
+          SWA_TOKEN=$(az staticwebapp secrets list -n swa-pgn-analyzer -g rg-pgn-analyzer --query "properties.apiKey" -o tsv)
+          npx -y @azure/static-web-apps-cli deploy ./frontend --deployment-token "$SWA_TOKEN" --env production
