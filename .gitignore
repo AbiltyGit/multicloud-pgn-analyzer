@@ -1,0 +1,14 @@
+# Secrets and local env
+.env
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+*.pem
+*.key
+*sa-key*.json
+AzureAlarm.png
+__pycache__/
+*.pyc
+.DS_Store

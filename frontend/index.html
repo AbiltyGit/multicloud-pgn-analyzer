@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Cloud PGN Analyzer</title>
+  <!-- Google Analytics 4 (replace G-XXXXXXXXXX with your GA4 Measurement ID) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-XXXXXXXXXX');
+  </script>
+  <!-- MSAL.js for Microsoft Entra ID -->
+  <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+    h1 { color: #38bdf8; }
+    .card { background: #1e293b; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem; border: 1px solid #334155; }
+    button { background: #0284c7; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0369a1; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+    th { color: #94a3b8; }
+    .badge { background: #dc2626; color: white; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.75rem; }
+    .ok { background: #16a34a; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Multi-Cloud Chess PGN Analyzer</h1>
+  <p>Azure (Entra ID, Static Web Apps, Container Apps, Key Vault) + GCP (Cloud Storage, Cloud Functions, Firestore, Secret Manager)</p>
+
+  <div class="card">
+    <div id="auth-section">
+      <button id="login-btn" onclick="signIn()">Sign in with Microsoft Entra ID</button>
+      <span id="user-info" class="hidden"></span>
+      <button id="logout-btn" class="hidden" onclick="signOut()" style="background:#475569;margin-left:1rem;">Sign out</button>
+    </div>
+  </div>
+
+  <div id="app-section" class="hidden">
+    <div class="card">
+      <h3>Upload .pgn Game</h3>
+      <input type="file" id="pgn-file" accept=".pgn" />
+      <button onclick="uploadPgn()">Upload &amp; Analyze</button>
+      <p id="upload-status"></p>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Analyzed Games (Firestore)</h3>
+        <button onclick="loadGames()">Refresh</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>White vs Black</th>
+            <th>Result</th>
+            <th>ECO / Opening</th>
+            <th>Moves</th>
+            <th>Time Trouble (&lt;30s)</th>
+            <th>Audit Hash</th>
+          </tr>
+        </thead>
+        <tbody id="games-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const ENTRA_CLIENT_ID = "cf13cf5d-f7ea-4fa4-ac1f-ce352adb27c0";
+    const ENTRA_TENANT_ID = "7266abe3-f8fc-44f0-8c2e-e241f442368b";
+    // Will be updated with deployed Container App URL
+    const API_BASE_URL = window.API_BASE_URL || "http://localhost:8000";
+
+    const msalConfig = {
+      auth: {
+        clientId: ENTRA_CLIENT_ID,
+        authority: `https://login.microsoftonline.com/${ENTRA_TENANT_ID}`,
+        redirectUri: window.location.origin
+      }
+    };
+    const msalInstance = new msal.PublicClientApplication(msalConfig);
+    let currentAccount = null;
+
+    async function getToken() {
+      const request = { scopes: ["openid", "profile", "email"], account: currentAccount };
+      const resp = await msalInstance.acquireTokenSilent(request);
+      return resp.idToken;
+    }
+
+    async function signIn() {
+      const resp = await msalInstance.loginPopup({ scopes: ["openid", "profile", "email"] });
+      currentAccount = resp.account;
+      updateUI();
+      loadGames();
+    }
+
+    function signOut() {
+      msalInstance.logoutPopup();
+    }
+
+    function updateUI() {
+      const accounts = msalInstance.getAllAccounts();
+      if (accounts.length > 0) {
+        currentAccount = accounts[0];
+        document.getElementById("login-btn").classList.add("hidden");
+        document.getElementById("logout-btn").classList.remove("hidden");
+        document.getElementById("user-info").classList.remove("hidden");
+        document.getElementById("user-info").textContent = `Signed in as: ${currentAccount.username}`;
+        document.getElementById("app-section").classList.remove("hidden");
+      }
+    }
+
+    async function uploadPgn() {
+      const fileInput = document.getElementById("pgn-file");
+      if (!fileInput.files.length) return alert("Please select a .pgn file");
+      const file = fileInput.files[0];
+      const formData = new FormData();
+      formData.append("file", file);
+
+      document.getElementById("upload-status").textContent = "Uploading to Azure API -> GCP Cloud Storage...";
+      const token = await getToken();
+      const res = await fetch(`${API_BASE_URL}/api/upload`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok) {
+        gtag('event', 'upload_pgn', { file_name: file.name });
+        document.getElementById("upload-status").textContent = `Uploaded: ${data.uploaded}. Cloud Function is analyzing...`;
+        setTimeout(loadGames, 3000);
+      } else {
+        document.getElementById("upload-status").textContent = `Error: ${data.detail}`;
+      }
+    }
+
+    async function loadGames() {
+      const token = await getToken();
+      const res = await fetch(`${API_BASE_URL}/api/games`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      const data = await res.json();
+      const tbody = document.getElementById("games-body");
+      tbody.innerHTML = "";
+      (data.games || []).forEach(g => {
+        const badgeClass = g.time_trouble_plies > 0 ? "badge" : "badge ok";
+        tbody.innerHTML += `
+          <tr>
+            <td>${g.white} vs ${g.black}</td>
+            <td>${g.result}</td>
+            <td>${g.eco} - ${g.opening}</td>
+            <td>${g.total_moves}</td>
+            <td><span class="${badgeClass}">${g.time_trouble_plies} plies</span></td>
+            <td><code>${g.audit_hash}</code></td>
+          </tr>`;
+      });
+    }
+
+    updateUI();
+  </script>
+</body>
+</html>

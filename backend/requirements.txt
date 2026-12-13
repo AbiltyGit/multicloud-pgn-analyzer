@@ -1,0 +1,8 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+python-multipart==0.0.17
+PyJWT[crypto]==2.10.*
+azure-identity==1.19.*
+azure-keyvault-secrets==4.9.*
+google-cloud-storage==2.*
+google-cloud-firestore==2.*

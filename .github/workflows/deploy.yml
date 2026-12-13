@@ -1,0 +1,123 @@
+name: Multi-Cloud CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+  packages: write
+
+env:
+  AZURE_CLIENT_ID: "026cb8fc-2157-40a5-85b0-5e3573cb292d"
+  AZURE_TENANT_ID: "7266abe3-f8fc-44f0-8c2e-e241f442368b"
+  AZURE_SUBSCRIPTION_ID: "02245797-dfba-42af-b2e2-fe5446fcbfd7"
+  GCP_WIF_PROVIDER: "projects/1096524908531/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
+  GCP_SA_EMAIL: "github-tf-sa@pgn-analyzer-83314.iam.gserviceaccount.com"
+
+jobs:
+  terraform-plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: GCP OIDC Login
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SA_EMAIL }}
+
+      - name: Terraform Plan (GCP)
+        working-directory: infra/gcp
+        run: |
+          terraform init
+          terraform validate
+          terraform plan -no-color
+
+      - name: Terraform Plan (Azure)
+        working-directory: infra/azure
+        env:
+          ARM_USE_OIDC: true
+          ARM_CLIENT_ID: ${{ env.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ env.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ env.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          terraform init
+          terraform validate
+          terraform plan -no-color
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/abiltygit/multicloud-pgn-analyzer-backend:latest
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: GCP OIDC Login
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SA_EMAIL }}
+
+      - name: Terraform Apply (GCP)
+        id: tf_gcp
+        working-directory: infra/gcp
+        run: |
+          terraform init
+          terraform apply -auto-approve
+          SA_KEY=$(terraform output -raw azure_backend_sa_key)
+          echo "::add-mask::$SA_KEY"
+          echo "gcp_sa_key<<EOF" >> $GITHUB_OUTPUT
+          echo "$SA_KEY" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Terraform Apply (Azure)
+        working-directory: infra/azure
+        env:
+          ARM_USE_OIDC: true
+          ARM_CLIENT_ID: ${{ env.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ env.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ env.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_gcp_sa_key_json: ${{ steps.tf_gcp.outputs.gcp_sa_key }}
+        run: |
+          terraform init
+          terraform apply -auto-approve
