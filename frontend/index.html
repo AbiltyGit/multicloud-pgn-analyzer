@@ -73,8 +73,7 @@
   <script>
     const ENTRA_CLIENT_ID = "cf13cf5d-f7ea-4fa4-ac1f-ce352adb27c0";
     const ENTRA_TENANT_ID = "7266abe3-f8fc-44f0-8c2e-e241f442368b";
-    // Will be updated with deployed Container App URL
-    const API_BASE_URL = window.API_BASE_URL || "http://localhost:8000";
+    const API_BASE_URL = "https://ca-pgn-backend.greengrass-3c94ce34.northeurope.azurecontainerapps.io";
 
     const msalConfig = {
       auth: {
@@ -99,8 +98,19 @@
       loadGames();
     }
 
-    function signOut() {
-      msalInstance.logoutPopup();
+    async function signOut() {
+      try {
+        await msalInstance.logoutPopup();
+      } catch (e) {
+        console.warn("Logout popup closed:", e);
+      }
+      currentAccount = null;
+      document.getElementById("login-btn").classList.remove("hidden");
+      document.getElementById("logout-btn").classList.add("hidden");
+      document.getElementById("user-info").classList.add("hidden");
+      document.getElementById("user-info").textContent = "";
+      document.getElementById("app-section").classList.add("hidden");
+      document.getElementById("games-body").innerHTML = "";
     }
 
     function updateUI() {

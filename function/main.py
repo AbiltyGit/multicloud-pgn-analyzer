@@ -56,7 +56,7 @@ def process_pgn(cloud_event):
         return
 
     blob = storage_client.bucket(bucket_name).blob(file_name)
-    pgn_content = blob.download_as_text(encoding="utf-8", errors="replace")
+    pgn_content = blob.download_as_bytes().decode("utf-8", errors="replace")
     parsed = parse_pgn(pgn_content)
 
     salt = get_secret_salt()

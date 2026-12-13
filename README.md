@@ -50,3 +50,11 @@ All services use free tiers or scale-to-zero serverless pricing (estimated cost:
 
 1. Push to `main` or open a Pull Request to trigger `.github/workflows/deploy.yml` (runs `terraform plan` on PR, `terraform apply` + Docker build on `main`).
 2. After demoing, run `terraform destroy` in `infra/azure` and `infra/gcp` to tear down all resources.
+
+## Member Contributions
+
+- **Solo Project (AbiltyGit):** Designed and implemented the multi-cloud architecture, Terraform IaC stacks (`infra/azure`, `infra/gcp`), FastAPI backend, event-driven Cloud Function, MSAL + GA4 frontend, and GitHub Actions OIDC CI/CD pipeline.
+
+## Demo Video
+
+- Link: *(Add YouTube Unlisted / Drive link here after recording)*
