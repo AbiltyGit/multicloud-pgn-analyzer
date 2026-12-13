@@ -52,7 +52,12 @@
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <h3>Analyzed Games (Firestore)</h3>
-        <button onclick="loadGames()">Refresh</button>
+        <div>
+          <label style="margin-right:1rem;font-size:0.9rem;cursor:pointer;">
+            <input type="checkbox" id="filter-tt" onchange="loadGames()" /> Time-Trouble Only
+          </label>
+          <button onclick="loadGames()">Refresh</button>
+        </div>
       </div>
       <table>
         <thead>
@@ -157,7 +162,8 @@
       const data = await res.json();
       const tbody = document.getElementById("games-body");
       tbody.innerHTML = "";
-      (data.games || []).forEach(g => {
+      const onlyTT = document.getElementById("filter-tt").checked;
+      (data.games || []).filter(g => !onlyTT || g.time_trouble_plies > 0).forEach(g => {
         const badgeClass = g.time_trouble_plies > 0 ? "badge" : "badge ok";
         tbody.innerHTML += `
           <tr>
@@ -169,6 +175,10 @@
             <td><code>${g.audit_hash}</code></td>
           </tr>`;
       });
+      const statusEl = document.getElementById("upload-status");
+      if (statusEl.textContent.includes("analyzing")) {
+        statusEl.textContent = "Analysis complete!";
+      }
     }
 
     updateUI();
